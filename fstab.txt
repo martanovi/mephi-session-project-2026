@@ -1,0 +1,6 @@
+UUID=f840204c-6994-421b-a969-398f83e5684d / btrfs compress=zstd:1,defaults,subvol=root 0 1
+UUID=042db92f-2f5a-4224-a845-c226fb8a1099 /boot ext4 defaults 0 0
+UUID=f840204c-6994-421b-a969-398f83e5684d /home btrfs compress=zstd:1,subvol=home 0 0
+UUID=f840204c-6994-421b-a969-398f83e5684d /var btrfs compress=zstd:1,subvol=var 0 0
+UUID=F623-9802 /boot/efi vfat defaults,umask=0077,shortname=winnt 0 0
+LABEL=MEPHI_DATA /data/mephi-web ext4 defaults 0 2

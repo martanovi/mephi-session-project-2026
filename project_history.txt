@@ -1,0 +1,73 @@
+### Раздел 1. Управление сетью
+hostnamectl set-hostname mephi-2026.domain.local
+nmcli con add type ethernet con-name mephi-static ifname eth0 \
+  ipv4.method manual ipv4.addresses 192.168.1.100/24 ipv4.gateway 192.168.1.1 ipv4.dns 8.8.8.8 \
+  connection.autoconnect no
+nmcli -f ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns con show mephi-static
+nmcli con add type dummy con-name mephi-lan ifname mephi0 \
+  ipv4.method manual ipv4.addresses "192.168.1.100/24,192.168.1.1/24" ipv6.method disabled
+nmcli con up mephi-lan
+ip route | grep '^default'
+ping -c 4 8.8.8.8 > /tmp/network_check.txt
+ping -c 4 192.168.1.1 >> /tmp/network_check.txt
+
+### Раздел 2. Управление программным обеспечением
+dnf install -y nginx tcpdump libcap-ng-utils policycoreutils-python-utils
+rpm -q nginx tcpdump libcap-ng-utils
+dnf download tcpdump --destdir /tmp
+rpm -Uvh --replacepkgs /tmp/tcpdump-*.rpm
+
+### Раздел 3. Управление файловыми системами и сервисами
+parted -s /dev/vdb mklabel gpt
+parted -s /dev/vdb mkpart primary ext4 1MiB 100%
+mkfs.ext4 -L MEPHI_DATA /dev/vdb1
+mkdir -p /data/mephi-web
+echo 'LABEL=MEPHI_DATA /data/mephi-web ext4 defaults 0 2' >> /etc/fstab
+systemctl daemon-reload && mount -a
+findmnt /data/mephi-web
+systemctl enable --now nginx
+journalctl -u nginx --since "5 minutes ago" > /tmp/nginx_recent_logs.txt
+
+### Раздел 4. Управление доступом
+# 4.1. DAC
+useradd mephi-admin
+echo 'mephi-admin:P@ssw0rd2026' | chpasswd
+groupadd mephi-devs
+usermod -aG mephi-devs mephi-admin
+chown -R mephi-admin:mephi-devs /data/mephi-web
+chmod 2775 /data/mephi-web
+stat /data/mephi-web
+# 4.2. MAC
+setenforce 1
+sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config
+getenforce
+semanage fcontext -a -t httpd_sys_content_t "/data/mephi-web(/.*)?"
+restorecon -Rv /data/mephi-web
+ls -Zd /data/mephi-web
+chmod u-s /usr/sbin/tcpdump
+setcap cap_net_raw,cap_net_admin+ep /usr/sbin/tcpdump
+getcap /usr/sbin/tcpdump
+sudo -u mephi-admin tcpdump --help
+
+### Раздел 5. Аутентификация и итоговая проверка
+echo root > /etc/ssh/denied_users
+pamtester sshd  root        acct_mgmt
+pamtester login root        acct_mgmt
+pamtester sshd  mephi-admin acct_mgmt
+sudo -u mephi-admin bash -c 'echo "Hello from Student: M2551053" > /data/mephi-web/index.html'
+restorecon -Rv /data/mephi-web
+curl http://localhost
+curl http://192.168.1.100
+
+### Раздел 6.
+ping -c 4 192.168.1.1 > ~/network_check.txt
+ping -c 4 8.8.8.8 >> ~/network_check.txt
+journalctl -u nginx --since "5 minutes ago" > ~/nginx_recent_logs.txt
+cp /etc/fstab ~/fstab.txt
+getenforce > ~/selinux_status.txt
+ls -Zd /data/mephi-web > ~/file_contexts.txt
+getcap /usr/sbin/tcpdump > ~/tcpdump_capabilities.txt
+stat /data/mephi-web > ~/permissions.txt
+id mephi-admin > ~/users_groups.txt
+getent group mephi-devs >> ~/users_groups.txt
+curl -s http://192.168.1.100 > ~/curl_output.txt
